@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ผังโรงเรียนพิมายวิทยา 3D | Phimai Wittaya 3D Campus Map</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+
+  <!-- Thai Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS (for real-world GPS reference tab) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Header Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="logo.png" alt="ตราโรงเรียนพิมายวิทยา" class="brand-logo" />
+      <div class="brand-text">
+        <h1>ผังโรงเรียนพิมายวิทยา 3D</h1>
+        <p>Phimai Wittaya School Interactive 3D Campus &amp; Editor</p>
+      </div>
+    </div>
+
+    <!-- Main Mode Switcher -->
+    <div class="mode-tabs">
+      <button id="tab-3d-view" class="tab-btn active" title="โหมดรับชมผัง 3D">
+        <span>🏛️</span> ชมผัง 3D
+      </button>
+      <button id="tab-traffic" class="tab-btn" title="โหมดจัดการจราจรภายในโรงเรียน">
+        <span>🚦</span> จราจร
+      </button>
+      <button id="tab-exam" class="tab-btn" title="โหมดจัดผังอาคารสอบและค้นหาห้องสอบ">
+        <span>📝</span> ผังสอบ
+      </button>
+      <button id="tab-3d-edit" class="tab-btn admin-only" title="โหมดผู้ดูแลสำหรับเพิ่ม/ย้าย/แก้ไขทุกชิ้นงาน">
+        <span>🛠️</span> แก้ไขผัง
+      </button>
+      <button id="tab-real-map" class="tab-btn" title="แผนที่พิกัดจริงจากดาวเทียม/OSM">
+        <span>🗺️</span> แผนที่จริง
+      </button>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="topbar-actions">
+      <div id="undo-redo-group" class="undo-redo-group admin-only hidden">
+        <button id="btn-undo" class="icon-btn" title="ย้อนกลับ (Ctrl+Z)" disabled>↩️ ย้อนกลับ</button>
+        <button id="btn-redo" class="icon-btn" title="ไปข้างหน้า / ทำซ้ำ (Ctrl+Y)" disabled>↪️ ไปข้างหน้า</button>
+      </div>
+      <button id="btn-toggle-aerial" class="icon-btn active" title="แสดง/ซ่อนภาพมุมสูงโดรนจริงบนพื้น 3D">🛰️ ภาพโดรนจริง</button>
+      <button id="btn-toggle-boundary" class="icon-btn active" title="เปิด/ปิดสีขอบเขตพื้นที่โรงเรียนพิมายวิทยา">📐 ขอบเขต รร.</button>
+      <button id="btn-toggle-labels" class="icon-btn active" title="แสดง/ซ่อนป้ายชื่ออาคาร">🏷️ ป้ายชื่อ</button>
+      <button id="btn-lighting" class="icon-btn" title="สลับแสงกลางวัน / เย็น / กลางคืน">☀️ กลางวัน</button>
+      <button id="btn-save-now" class="icon-btn primary-outline admin-only" title="บันทึกผังลงเครื่อง">💾 บันทึก</button>
+      <button id="btn-open-publish" class="icon-btn publish-btn admin-only" title="โหมดเผยแพร่สำหรับผู้เยี่ยมชมและส่งออกเว็บ">🚀 เผยแพร่</button>
+      <button id="btn-exit-public" class="icon-btn primary-outline hidden" title="ออกจากโหมดเผยแพร่กลับสู่โหมดผู้ดูแล">🔓 โหมดผู้ดูแล</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Sidebar: Search, Directory & Editor Palette -->
+    <aside class="sidebar" id="sidebar">
+      <!-- Viewer Sidebar Content -->
+      <div id="sidebar-viewer" class="sidebar-panel">
+        <div class="panel-section">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-input" placeholder="ค้นหาอาคาร, ห้องเรียน, สนาม..." />
+            <button id="search-clear" class="clear-btn hidden" title="ล้างคำค้นหา">✕</button>
+          </div>
+
+          <div class="category-chips" id="category-chips">
+            <button class="chip active" data-cat="all">ทั้งหมด</button>
+            <button class="chip" data-cat="academic">อาคารเรียน</button>
+            <button class="chip" data-cat="hall">หอประชุม/โดม</button>
+            <button class="chip" data-cat="sports">กีฬา/สนาม</button>
+            <button class="chip" data-cat="facility">บริการ/ทั่วไป</button>
+          </div>
+        </div>
+
+        <div class="building-list-header">
+          <span>รายการสถานที่ (<strong id="building-count">0</strong>)</span>
+        </div>
+        <div class="building-list" id="building-list"></div>
+      </div>
+
+      <!-- Editor Sidebar Content -->
+      <div id="sidebar-editor" class="sidebar-panel hidden">
+        <div class="editor-banner">
+          <strong>🛠️ โหมดผู้ดูแล (Editor)</strong>
+          <p>คลิกชิ้นงานเพื่อแก้ไข • ลากย้ายบนพื้น • หมุน 360° ด้วยวงแหวนสีทองหรือปุ่ม Q/E</p>
+        </div>
+
+        <!-- Editor Sub-Menu Tabs -->
+        <div class="editor-subtabs" id="editor-subtabs">
+          <button class="subtab-btn active" data-subtab="add">➕ เพิ่มชิ้นงาน</button>
+          <button class="subtab-btn" data-subtab="customize">🎨 ปรับแต่งฉาก</button>
+          <button class="subtab-btn" data-subtab="objects">📋 ชิ้นงาน</button>
+        </div>
+
+        <!-- Subtab 1: Add & File Tools -->
+        <div id="editor-pane-add" class="editor-pane">
+        <div class="panel-section">
+          <h3>➕ เพิ่มอาคาร / ชิ้นงาน 3D (ปรับได้ทุกชิ้น)</h3>
+          <div class="template-grid" id="template-grid">
+            <button class="template-btn" data-template="academic">
+              <span class="tpl-icon">🏫</span>
+              <span>อาคารเรียน</span>
+            </button>
+            <button class="template-btn" data-template="hall">
+              <span class="tpl-icon">🏛️</span>
+              <span>หอประชุม</span>
+            </button>
+            <button class="template-btn" data-template="dome">
+              <span class="tpl-icon">⛺</span>
+              <span>โดมเอนกประสงค์</span>
+            </button>
+            <button class="template-btn" data-template="octagon">
+              <span class="tpl-icon">🛕</span>
+              <span>ศาลา 8 เหลี่ยม</span>
+            </button>
+            <button class="template-btn" data-template="facility">
+              <span class="tpl-icon">🍽️</span>
+              <span>อาคารชั้นเดียว</span>
+            </button>
+            <button class="template-btn" data-template="sports">
+              <span class="tpl-icon">⚽</span>
+              <span>สนามกีฬา</span>
+            </button>
+            <button class="template-btn" data-template="landmark">
+              <span class="tpl-icon">💧</span>
+              <span>สระน้ำ</span>
+            </button>
+            <button class="template-btn" data-template="tree">
+              <span class="tpl-icon">🌳</span>
+              <span>ต้นไม้ใหญ่</span>
+            </button>
+            <button class="template-btn" data-template="palm">
+              <span class="tpl-icon">🌴</span>
+              <span>ต้นปาล์ม</span>
+            </button>
+            <button class="template-btn" data-template="car">
+              <span class="tpl-icon">🚗</span>
+              <span>รถยนต์</span>
+            </button>
+            <button class="template-btn" data-template="arch">
+              <span class="tpl-icon">🚧</span>
+              <span>ซุ้มป้ายต้อนรับ</span>
+            </button>
+            <button class="template-btn" data-template="flagpole">
+              <span class="tpl-icon">🇹🇭</span>
+              <span>เสาธงชาติ</span>
+            </button>
+            <button class="template-btn" data-template="shophouse">
+              <span class="tpl-icon">🏘️</span>
+              <span>ตึกแถวชุมชน</span>
+            </button>
+            <button class="template-btn" data-template="wall">
+              <span class="tpl-icon">🧱</span>
+              <span>กำแพง</span>
+            </button>
+            <button class="template-btn" data-template="fence">
+              <span class="tpl-icon">🚧</span>
+              <span>รั้วเหล็ก</span>
+            </button>
+            <button class="template-btn" data-template="schoolsign">
+              <span class="tpl-icon">🏫</span>
+              <span>ป้ายชื่อโรงเรียน</span>
+            </button>
+            <button class="template-btn" data-template="buddha_statue">
+              <span class="tpl-icon">🙏</span>
+              <span>พระพุทธรูปประจำ รร.</span>
+            </button>
+            <button class="template-btn" data-template="ratpracha_hall">
+              <span class="tpl-icon">🏛️</span>
+              <span>อาคารรัฐประชาฯ</span>
+            </button>
+            <button class="template-btn" data-template="welcome_truss">
+              <span class="tpl-icon">🏗️</span>
+              <span>ซุ้มต้อนรับ 5 ป้าย</span>
+            </button>
+            <button class="template-btn" data-template="brick_sign">
+              <span class="tpl-icon">🧱</span>
+              <span>ป้ายโค้งอิฐแดง</span>
+            </button>
+            <button class="template-btn" data-template="flag_plaza_9">
+              <span class="tpl-icon">🇹🇭</span>
+              <span>แท่นเสาธง 9 เสา</span>
+            </button>
+            <button class="template-btn" data-template="transformer_pole">
+              <span class="tpl-icon">⚡</span>
+              <span>เสาหม้อแปลงไฟ</span>
+            </button>
+            <button class="template-btn" data-template="aframe_shrine">
+              <span class="tpl-icon">🛕</span>
+              <span>ศาลาหลวงพ่อ A-Frame</span>
+            </button>
+            <button class="template-btn" data-template="barrier">
+              <span class="tpl-icon">⛔</span>
+              <span>ที่กั้น/แบริเออร์</span>
+            </button>
+            <button class="template-btn" data-template="sign">
+              <span class="tpl-icon">🚸</span>
+              <span>ป้ายจราจร</span>
+            </button>
+            <button class="template-btn" data-template="road_concrete">
+              <span class="tpl-icon">🛣️</span>
+              <span>ถนนคอนกรีต</span>
+            </button>
+            <button class="template-btn" data-template="road_asphalt">
+              <span class="tpl-icon">🛣️</span>
+              <span>ถนนลาดยางตรง</span>
+            </button>
+            <button class="template-btn" data-template="road_curve">
+              <span class="tpl-icon">↪️</span>
+              <span>ถนนโค้ง 90°</span>
+            </button>
+            <button class="template-btn" data-template="road_tee">
+              <span class="tpl-icon">┳</span>
+              <span>สามแยก (T)</span>
+            </button>
+            <button class="template-btn" data-template="road_cross">
+              <span class="tpl-icon">➕</span>
+              <span>สี่แยก (+)</span>
+            </button>
+            <button class="template-btn" data-template="crosswalk">
+              <span class="tpl-icon">🦓</span>
+              <span>ทางม้าลาย</span>
+            </button>
+            <button class="template-btn" data-template="lamp_single">
+              <span class="tpl-icon">💡</span>
+              <span>เสาไฟเดี่ยว</span>
+            </button>
+            <button class="template-btn" data-template="lamp_street">
+              <span class="tpl-icon">🔦</span>
+              <span>เสาส่องถนน</span>
+            </button>
+            <button class="template-btn" data-template="cctv">
+              <span class="tpl-icon">📹</span>
+              <span>กล้องวงจรปิด</span>
+            </button>
+            <button class="template-btn" data-template="walkway">
+              <span class="tpl-icon">⛱️</span>
+              <span>ซุ้มทางเดิน</span>
+            </button>
+            <button class="template-btn" data-template="facescan">
+              <span class="tpl-icon">🤳</span>
+              <span>ซุ้มสแกนใบหน้า</span>
+            </button>
+            <button class="template-btn" data-template="marine_fence">
+              <span class="tpl-icon">⚓</span>
+              <span>รั้วกรมเจ้าท่า</span>
+            </button>
+            <button class="template-btn" data-template="restroom_obec">
+              <span class="tpl-icon">🚻</span>
+              <span>ห้องน้ำ สพฐ.</span>
+            </button>
+            <button class="template-btn" data-template="octagon_bldg">
+              <span class="tpl-icon">🏛️</span>
+              <span>อาคารหลังคา 8 เหลี่ยม</span>
+            </button>
+            <button class="template-btn" data-template="boxing_gym">
+              <span class="tpl-icon">🥊</span>
+              <span>อาคารโรงมวย</span>
+            </button>
+            <button class="template-btn" data-template="court_futsal">
+              <span class="tpl-icon">⚽</span>
+              <span>สนามฟุตซอล</span>
+            </button>
+            <button class="template-btn" data-template="court_takraw">
+              <span class="tpl-icon">🟢</span>
+              <span>สนามตะกร้อ</span>
+            </button>
+            <button class="template-btn" data-template="court_petanque">
+              <span class="tpl-icon">⚪</span>
+              <span>สนามเปตอง</span>
+            </button>
+            <button class="template-btn" data-template="court_volleyball">
+              <span class="tpl-icon">🏐</span>
+              <span>สนามวอลเลย์บอล</span>
+            </button>
+            <button class="template-btn" data-template="parking_covered">
+              <span class="tpl-icon">🅿️</span>
+              <span>ที่จอดรถมีหลังคา</span>
+            </button>
+            <button class="template-btn" data-template="parking_open">
+              <span class="tpl-icon">🅿️</span>
+              <span>ที่จอดรถโล่ง</span>
+            </button>
+            <button class="template-btn" data-template="parking_exec">
+              <span class="tpl-icon">⭐</span>
+              <span>ที่จอดรถผู้บริหาร</span>
+            </button>
+            <button class="template-btn" data-template="garage_truck">
+              <span class="tpl-icon">🚚</span>
+              <span>โรงจอดรถหกล้อ</span>
+            </button>
+            <button class="template-btn" data-template="garage_bus">
+              <span class="tpl-icon">🚌</span>
+              <span>โรงจอดรถบัส</span>
+            </button>
+            <button class="template-btn" data-template="parking_moto">
+              <span class="tpl-icon">🛵</span>
+              <span>ที่จอดมอไซค์ นร.</span>
+            </button>
+            <button class="template-btn" data-template="zone">
+              <span class="tpl-icon">🟩</span>
+              <span>พื้นที่/โซนสี่เหลี่ยม</span>
+            </button>
+            <button class="template-btn special-btn" id="btn-draw-polygon" type="button">
+              <span class="tpl-icon">✏️</span>
+              <span>วาดพื้นที่อิสระ</span>
+            </button>
+            <button class="template-btn special-btn" id="btn-add-image-elem" type="button">
+              <span class="tpl-icon">🖼️</span>
+              <span>เพิ่มรูปเป็นชิ้นงาน</span>
+            </button>
+          </div>
+          <input type="file" id="image-elem-file" accept="image/*" class="hidden" />
+          <div id="placement-hint" class="placement-hint hidden">
+            <span>📍 คลิกบนพื้นที่ 3D เพื่อวางตำแหน่งใหม่</span>
+            <button id="btn-cancel-place" class="btn-xs">ยกเลิก</button>
+          </div>
+          <div id="polygon-hint" class="placement-hint hidden">
+            <span>✏️ คลิกจุดมุมพื้นที่ (<strong id="poly-pt-count">0</strong> จุด)</span>
+            <div style="display:flex;gap:4px;">
+              <button id="btn-finish-poly" class="btn-xs active">เสร็จสิ้น</button>
+              <button id="btn-cancel-poly" class="btn-xs">ยกเลิก</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>📐 เครื่องมือช่วยจัดวางและขอบเขตโรงเรียน</h3>
+          <button id="btn-select-boundary" class="btn-primary" style="width:100%;margin-bottom:8px;">📐 ปรับขนาดขอบเขตโรงเรียน (ประตูหลัก–สนามฟุตบอล)</button>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-snap-grid" checked />
+            <span>ดูดเข้าตาราง (Snap Grid 2 ม.)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-show-grid" checked />
+            <span>แสดงเส้นตารางบนพื้น</span>
+          </label>
+        </div>
+
+        <div class="panel-section">
+          <h3>🖼️ ภาพผัง 2D อ้างอิง (Blueprint Overlay)</h3>
+          <p class="helper-text">อัปโหลดรูปแผนผังโรงเรียนหรือภาพดาวเทียมวางทาบพื้น 3D เพื่อวางตำแหน่งอาคารให้ตรงจริง</p>
+          <input type="file" id="blueprint-file" accept="image/*" class="hidden" />
+          <div class="btn-row">
+            <button id="btn-upload-blueprint" class="btn-secondary">📂 เลือกรูปผัง 2D</button>
+            <button id="btn-clear-blueprint" class="btn-danger-outline hidden">ล้างภาพ</button>
+          </div>
+          <div id="blueprint-controls" class="sub-controls hidden">
+            <label>ความโปร่งแสง <span id="bp-opacity-val">65%</span>
+              <input type="range" id="bp-opacity" min="10" max="100" value="65" />
+            </label>
+            <label>ขนาดภาพ <span id="bp-scale-val">100%</span>
+              <input type="range" id="bp-scale" min="30" max="200" value="100" />
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>💾 จัดการข้อมูลผัง (Save / Export)</h3>
+          <div class="btn-stack">
+            <button id="btn-export-json" class="btn-primary">⬇️ ส่งออกไฟล์ผัง (.json)</button>
+            <button id="btn-import-json" class="btn-secondary">⬆️ นำเข้าไฟล์ผัง (.json)</button>
+            <input type="file" id="import-json-file" accept=".json" class="hidden" />
+            <button id="btn-reset-default" class="btn-danger-outline">🔄 รีเซ็ตเป็นผังเริ่มต้น</button>
+          </div>
+        </div>
+        </div>
+
+        <!-- Subtab 2: Scene & Component Customization Menu -->
+        <div id="editor-pane-customize" class="editor-pane hidden">
+          <div class="panel-section">
+            <h3>🗂️ จัดการเลเยอร์ (เปิด/ปิด • ล็อก • เพิ่มใหม่)</h3>
+            <div id="layer-manager-list" class="layer-manager-list"></div>
+            <div class="add-layer-row">
+              <input type="text" id="new-layer-name" placeholder="ชื่อเลเยอร์ใหม่ เช่น โซนก่อสร้าง..." />
+              <button id="btn-add-layer" class="btn-xs active">➕ เพิ่ม</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <h3>🎨 ปรับแต่งบรรยากาศและพื้นผิวฉาก</h3>
+            <div class="sub-controls">
+              <label>ความโปร่งแสงภาพโดรนจริง <strong id="cust-aerial-op-val">100%</strong>
+                <input type="range" id="cust-aerial-opacity" min="0" max="100" value="100" />
+              </label>
+              <label>ทิศทางแสงแดด/เงา <strong id="cust-sun-angle-val">42°</strong>
+                <input type="range" id="cust-sun-angle" min="0" max="360" value="42" />
+              </label>
+              <label>ความสว่างของฉาก <strong id="cust-sun-int-val">100%</strong>
+                <input type="range" id="cust-sun-intensity" min="40" max="150" value="100" />
+              </label>
+              <label>ขนาดตัวอักษรป้ายชื่อ <strong id="cust-label-size-val">9px</strong>
+                <input type="range" id="cust-label-size" min="7" max="14" value="9" />
+              </label>
+              <div class="form-row-2" style="margin-top:4px;">
+                <div class="form-group">
+                  <label>สีพื้นหญ้าฉากหลัง</label>
+                  <input type="color" id="cust-ground-color" value="#94b885" />
+                </div>
+                <div class="form-group">
+                  <label>สีท้องฟ้า</label>
+                  <input type="color" id="cust-sky-color" value="#cce7ff" />
+                </div>
+              </div>
+              <label class="toggle-row" style="margin-top:4px;">
+                <input type="checkbox" id="cust-shadows" checked />
+                <span>เปิดเงาตกกระทบ 3D (Shadows)</span>
+              </label>
+              <button id="btn-reset-scene-style" class="btn-secondary">🔄 รีเซ็ตการปรับแต่งฉาก</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtab 3: All Editable Objects Directory -->
+        <div id="editor-pane-objects" class="editor-pane hidden">
+          <div class="panel-section">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="editor-obj-search" placeholder="ค้นหาชิ้นงานทั้งหมด (132)..." />
+            </div>
+            <select id="editor-obj-filter" class="full-select" style="margin-top:8px;">
+              <option value="all">ทุกประเภทชิ้นงาน</option>
+              <option value="academic">🏫 อาคารเรียน</option>
+              <option value="hall">🏛️ หอประชุม/โดม</option>
+              <option value="landmark">🛕 ศาลา 8 เหลี่ยม/สระน้ำ/เสาธง</option>
+              <option value="facility">🍽️ บริการ/บ้านพัก</option>
+              <option value="sports">⚽ กีฬา/ลานกิจกรรม</option>
+              <option value="prop">🌳 ต้นไม้/ปาล์ม/ซุ้ม/สะพาน</option>
+              <option value="context">🏘️ ตึกแถวชุมชน/รถยนต์</option>
+            </select>
+          </div>
+          <div class="building-list" id="editor-obj-list"></div>
+        </div>
+      </div>
+
+      <!-- Traffic Management Mode Sidebar -->
+      <div id="sidebar-traffic" class="sidebar-panel hidden">
+        <div class="editor-banner" style="background:linear-gradient(135deg,#ecfdf5,#eff6ff);border-color:#a7f3d0;">
+          <strong style="color:#047857;">🚦 โหมดจัดการจราจรในโรงเรียน</strong>
+          <p style="color:#065f46;">แสดงเส้นทางเดินรถวันเวย์ จุดรับ-ส่งนักเรียน และเขตปลอดภัยคนเดินเท้าระหว่างอาคาร</p>
+        </div>
+
+        <div class="panel-section">
+          <h3>📅 เลือกแผนจราจร (Traffic Plan)</h3>
+          <div class="btn-stack" id="traffic-scenario-btns">
+            <button class="btn-secondary traffic-plan-btn active" data-plan="rush">⏰ เวลาเร่งด่วน เช้า/เย็น (วันเวย์)</button>
+            <button class="btn-secondary traffic-plan-btn" data-plan="normal">☀️ เวลาเรียนปกติ (จำกัดรถเข้า)</button>
+            <button class="btn-secondary traffic-plan-btn" data-plan="event">🎉 วันสอบ / งานโรงเรียน (ปิดถนนกลาง)</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>👁️ แสดงองค์ประกอบจราจร</h3>
+          <label class="toggle-row"><input type="checkbox" id="chk-trf-arrows" checked /><span>🟢 ลูกศรทิศทางเดินรถเคลื่อนไหว</span></label>
+          <label class="toggle-row"><input type="checkbox" id="chk-trf-dropoff" checked /><span>🟡 จุดรับ-ส่งนักเรียน (Drop-Off)</span></label>
+          <label class="toggle-row"><input type="checkbox" id="chk-trf-nopark" checked /><span>🔴 เขตห้ามจอด / ทางเดินปลอดภัย</span></label>
+        </div>
+
+        <div class="panel-section">
+          <h3>📋 สัญลักษณ์จราจร</h3>
+          <div class="legend-list">
+            <div class="legend-item"><span class="legend-dot" style="background:#16a34a;"></span><span>เส้นทางรถเข้า (ประตูหลัก → วนรอบสระ)</span></div>
+            <div class="legend-item"><span class="legend-dot" style="background:#2563eb;"></span><span>เส้นทางรถออก (เลียบลำน้ำ → ออกฝั่งตะวันตก/ออก)</span></div>
+            <div class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span><span>จุดรับ-ส่งนักเรียน (จอดไม่เกิน 2 นาที)</span></div>
+            <div class="legend-item"><span class="legend-dot" style="background:#dc2626;"></span><span>เขตห้ามจอด / ปิดกั้นชั่วคราว</span></div>
+          </div>
+        </div>
+
+        <div class="panel-section admin-only">
+          <h3>🛠️ วางอุปกรณ์จราจรเพิ่ม</h3>
+          <div class="btn-row">
+            <button id="btn-trf-add-barrier" class="btn-secondary">⛔ วางแบริเออร์</button>
+            <button id="btn-trf-add-sign" class="btn-secondary">🚸 วางป้ายจราจร</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Exam Building Layout Mode Sidebar -->
+      <div id="sidebar-exam" class="sidebar-panel hidden">
+        <div class="editor-banner" style="background:linear-gradient(135deg,#eef2ff,#fdf2f8);border-color:#c7d2fe;">
+          <strong style="color:#4338ca;">📝 โหมดจัดผังอาคารสอบ</strong>
+          <p style="color:#3730a3;">ค้นหาห้องสอบ/เลขที่นั่งสอบ หรือคลิกอาคารเพื่อกำหนดข้อมูลสนามสอบ</p>
+        </div>
+
+        <div class="panel-section">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="exam-search-input" placeholder="ค้นหาห้องสอบ เช่น 105 หรือเลขที่นั่ง..." />
+          </div>
+          <div id="exam-search-result" class="exam-search-result hidden"></div>
+
+          <div class="category-chips" id="exam-level-chips" style="margin-top:8px;">
+            <button class="chip active" data-exam-lvl="all">ทั้งหมด</button>
+            <button class="chip" data-exam-lvl="ม.ต้น">ม.ต้น</button>
+            <button class="chip" data-exam-lvl="ม.ปลาย">ม.ปลาย</button>
+            <button class="chip" data-exam-lvl="สอบเข้า">สอบเข้า/พิเศษ</button>
+          </div>
+        </div>
+
+        <div class="building-list-header">
+          <span>อาคารสอบ (<strong id="exam-bldg-count">0</strong>)</span>
+          <span>รวม <strong id="exam-seat-total">0</strong> ที่นั่ง</span>
+        </div>
+        <div class="building-list" id="exam-building-list"></div>
+
+        <!-- Admin Quick Exam Editor for Selected Building -->
+        <div id="exam-admin-editor" class="panel-section admin-only hidden" style="border-top:2px solid #c7d2fe;background:#f8fafc;">
+          <h3>✏️ กำหนดข้อมูลสอบ: <span id="exam-sel-name">-</span></h3>
+          <label class="toggle-row">
+            <input type="checkbox" id="exam-is-active" />
+            <span>✅ เปิดใช้อาคารนี้เป็นอาคารสอบ</span>
+          </label>
+          <div class="form-row-2" style="margin-bottom:6px;">
+            <div class="form-group">
+              <label>รหัส/ระดับสอบ</label>
+              <select id="exam-level">
+                <option value="ม.ต้น">ม.ต้น</option>
+                <option value="ม.ปลาย">ม.ปลาย</option>
+                <option value="สอบเข้า">สอบเข้า/พิเศษ</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>จำนวนที่นั่ง</label>
+              <input type="number" id="exam-seats" min="0" max="2000" step="10" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:6px;">
+            <label>ช่วงห้องสอบ (เช่น ห้อง 101 - 112)</label>
+            <input type="text" id="exam-rooms-range" placeholder="เช่น ห้องสอบ 101 - 112" />
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>ช่วงเลขที่นั่งสอบ (เช่น 69001 - 69360)</label>
+            <input type="text" id="exam-seat-range" placeholder="เช่น 69001 - 69360" />
+          </div>
+          <button id="btn-save-exam-info" class="btn-primary" style="width:100%;">💾 บันทึกข้อมูลอาคารสอบ</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center 3D Viewport -->
+    <section class="viewport-wrap">
+      <div id="canvas-container" class="canvas-container"></div>
+
+      <!-- Floating 3D Labels Layer -->
+      <div id="labels-layer" class="labels-layer"></div>
+
+      <!-- Camera Controls HUD -->
+      <div class="camera-hud" id="camera-hud">
+        <button class="hud-btn" data-cam="iso" title="มุมเฉียง 3D อาคารหลัก">📐 มุม 3D</button>
+        <button class="hud-btn" data-cam="all" title="มุมกว้างเห็นขอบเขตโรงเรียนทั้งหมดถึงสนามฟุตบอล">🌐 ภาพรวมทั้งหมด</button>
+        <button class="hud-btn" data-cam="stadium" title="ซูมไปที่สนามฟุตบอลและลู่วิ่ง">⚽ สนามฟุตบอล</button>
+        <button class="hud-btn" data-cam="top" title="มุมมองด้านบนหันจากทิศหน้าโรงเรียน">🗺️ มุมสูง (หน้า รร.)</button>
+        <button class="hud-btn" data-cam="front" title="มุมมองด้านหน้าประตูทางเข้า">🚪 หน้าโรงเรียน</button>
+        <button class="hud-btn" id="btn-street-view" data-cam="street" title="โหมดสตรีทวิว: ลากเมาส์หันมองรอบตัว 360° • W/A/S/D เดินหน้า-ถอยหลัง • ดับเบิลคลิกพื้นเพื่อวาร์ป">🚶 สตรีทวิว</button>
+        <button class="hud-btn" data-cam="reset" title="รีเซ็ตมุมกล้อง">🎯 รีเซ็ต</button>
+      </div>
+
+      <!-- Controls Hint -->
+      <div class="controls-hint" id="controls-hint">
+        🖱️ ลากซ้าย: หมุนมุมมอง • ลากขวา: เลื่อนผัง • ดับเบิลคลิก: ตั้งจุดศูนย์กลางซูม • กด 🚶 สตรีทวิว เพื่อเดินชม
+      </div>
+
+      <!-- Real-World Map Overlay (Tab 3) -->
+      <div id="real-map-container" class="real-map-container hidden">
+        <div class="real-map-toolbar">
+          <div>
+            <strong>📍 พิกัดจริงโรงเรียนพิมายวิทยา</strong>
+            <span>397 หมู่ 14 ถ.อนันทจินดา ต.ในเมือง อ.พิมาย จ.นครราชสีมา (15°12'57.9"N 102°29'32.0"E)</span>
+          </div>
+          <div class="map-layer-switch">
+            <button id="btn-map-osm" class="btn-xs active">แผนที่ถนน</button>
+            <button id="btn-map-sat" class="btn-xs">ภาพดาวเทียม</button>
+          </div>
+        </div>
+        <div id="leaflet-map"></div>
+      </div>
+    </section>
+
+    <!-- Right Inspector Panel (Building Details in View Mode / Property Editor in Edit Mode) -->
+    <aside class="inspector hidden" id="inspector">
+      <div class="inspector-header">
+        <h2 id="inspector-title">รายละเอียดอาคาร</h2>
+        <button id="btn-close-inspector" class="close-btn" title="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <!-- View Mode Details -->
+      <div id="inspector-view" class="inspector-body">
+        <div class="badge-row">
+          <span class="cat-badge" id="view-category">อาคารเรียน</span>
+          <span class="floor-badge" id="view-floors">3 ชั้น</span>
+        </div>
+        <h3 id="view-name" class="detail-name">-</h3>
+        <p id="view-subtitle" class="detail-subtitle">-</p>
+        <p id="view-desc" class="detail-desc">-</p>
+
+        <div class="detail-block">
+          <h4>📌 ห้องเรียน / ส่วนงานสำคัญ</h4>
+          <ul id="view-rooms" class="room-list"></ul>
+        </div>
+
+        <div class="detail-meta">
+          <div><span>ขนาด (ก×ย×ส)</span><strong id="view-size">-</strong></div>
+          <div><span>พิกัดในผัง (X, Z)</span><strong id="view-pos">-</strong></div>
+        </div>
+
+        <div class="inspector-footer">
+          <button id="btn-focus-building" class="btn-primary">🎯 ซูมไปที่จุดนี้</button>
+          <button id="btn-edit-this" class="btn-secondary admin-only">✏️ แก้ไขชิ้นงานนี้</button>
+        </div>
+      </div>
+
+      <!-- Edit Mode Form -->
+      <div id="inspector-edit" class="inspector-body hidden">
+        <div class="form-group">
+          <label>ชื่ออาคาร / ชิ้นงาน</label>
+          <input type="text" id="edit-name" />
+        </div>
+        <div class="form-group">
+          <label>🏷️ ป้ายชื่อติดผนังอาคาร (3D เช่น อาคาร 1)</label>
+          <input type="text" id="edit-wall-sign" placeholder="เว้นว่างเพื่อใช้ชื่อย่ออัตโนมัติ (พิมพ์ - เพื่อซ่อน)" />
+        </div>
+        <div class="form-group">
+          <label>ชื่อย่อ / กลุ่มสาระ</label>
+          <input type="text" id="edit-subtitle" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>ประเภท</label>
+            <select id="edit-category">
+              <option value="academic">อาคารเรียน</option>
+              <option value="hall">หอประชุม/โดม</option>
+              <option value="sports">กีฬา/ลานกิจกรรม</option>
+              <option value="facility">บริการ/ทั่วไป</option>
+              <option value="landmark">แหล่งน้ำ/พื้นที่สีเขียว</option>
+              <option value="zone">พื้นที่เพิ่มเติม/โซนทับซ้อน</option>
+              <option value="prop">องค์ประกอบฉาก (ต้นไม้/ป้าย)</option>
+              <option value="context">บริบทชุมชนรอบโรงเรียน</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>รูปแบบชิ้นงาน / หลังคา</label>
+            <select id="edit-roof-type">
+              <option value="gable">หลังคาจั่ว (ไทย)</option>
+              <option value="hip">หลังคาปั้นหยา</option>
+              <option value="flat">ดาดฟ้าเรียบ</option>
+              <option value="dome">หลังคาโดมโค้ง</option>
+              <option value="octagon">🛕 ศาลา 8 เหลี่ยม (ทรงไทย)</option>
+              <option value="pond">สระน้ำ</option>
+              <option value="stadium">🏟️ สนามฟุตบอลและลู่วิ่ง</option>
+              <option value="none">ลาน/สนามกลางแจ้ง</option>
+              <option value="zone">🟩 พื้นที่/โซนทับซ้อน (Zone)</option>
+              <option value="polygon">✏️ พื้นที่หลายเหลี่ยมอิสระ</option>
+              <option value="tree">🌳 ต้นไม้ใหญ่</option>
+              <option value="palm">🌴 ต้นปาล์ม</option>
+              <option value="flagpole">🇹🇭 เสาธงชาติ</option>
+              <option value="arch">🚧 ซุ้มป้ายต้อนรับ</option>
+              <option value="bridge">🌉 สะพานข้ามลำน้ำ</option>
+              <option value="crosswalk">🚶 ทางม้าลาย</option>
+              <option value="hyacinth">🌿 กอผักตบชวา/พืชน้ำ</option>
+              <option value="car">🚗 รถยนต์</option>
+              <option value="shophouse">🏘️ ตึกแถวชุมชน</option>
+              <option value="wall">🧱 กำแพงคอนกรีต</option>
+              <option value="fence">🚧 รั้วเหล็ก/รั้วโรงเรียน</option>
+              <option value="barrier">⛔ ที่กั้น/แบริเออร์</option>
+              <option value="sign">🚸 ป้ายจราจร</option>
+              <option value="road_concrete">🛣️ ถนนคอนกรีต</option>
+              <option value="road_asphalt">🛣️ ถนนลาดยาง (ทางตรงเรียบ)</option>
+              <option value="road_curve">↪️ ถนนลาดยาง (ทางโค้ง 90°)</option>
+              <option value="road_tee">┳ สามแยกถนนลาดยาง (T)</option>
+              <option value="road_cross">➕ สี่แยกถนนลาดยาง (+)</option>
+              <option value="lamp_single">💡 เสาไฟเดี่ยว</option>
+              <option value="lamp_street">🔦 เสาส่องถนน</option>
+              <option value="cctv">📹 กล้องวงจรปิด (CCTV)</option>
+              <option value="walkway">⛱️ ซุ้มทางเดินมีหลังคา</option>
+              <option value="facescan">🤳 ซุ้มทางเดินสแกนใบหน้า</option>
+              <option value="marine_fence">⚓ รั้วกรมเจ้าท่าติดลำน้ำ</option>
+              <option value="restroom_obec">🚻 ห้องน้ำตามแบบ สพฐ.</option>
+              <option value="octagon_bldg">🏛️ อาคารหลังคาแปดเหลี่ยม</option>
+              <option value="boxing_gym">🥊 อาคารโรงมวย</option>
+              <option value="court_futsal">⚽ สนามฟุตซอล</option>
+              <option value="court_takraw">🟢 สนามตะกร้อ</option>
+              <option value="court_petanque">⚪ สนามเปตอง</option>
+              <option value="court_volleyball">🏐 สนามวอลเลย์บอล</option>
+              <option value="parking_covered">🅿️ ที่จอดรถมีหลังคา</option>
+              <option value="parking_open">🅿️ ที่จอดรถไม่มีหลังคา</option>
+              <option value="parking_exec">⭐ ที่จอดรถผู้บริหาร</option>
+              <option value="garage_truck">🚚 โรงจอดรถหกล้อ</option>
+              <option value="garage_bus">🚌 โรงจอดรถบัส</option>
+              <option value="parking_moto">🛵 โรงจอดรถมอเตอร์ไซค์ นร.</option>
+              <option value="schoolsign">🏫 ป้ายชื่อโรงเรียน (กำแพงหินดำ)</option>
+              <option value="buddha_statue">🙏 พระพุทธรูปประจำโรงเรียน (แท่นชุกชี+ฉัตร)</option>
+              <option value="ratpracha_hall">🏛️ อาคารรัฐประชาสมควร (บันไดคู่หลังคาเขียว)</option>
+              <option value="welcome_truss">🏗️ ซุ้มโครงเหล็กต้อนรับ 5 ป้าย</option>
+              <option value="brick_sign">🧱 ป้ายโค้งอิฐแดง (โรงเรียนพิมายวิทยา)</option>
+              <option value="flag_plaza_9">🇹🇭 แท่นเสาธง 9 เสา</option>
+              <option value="transformer_pole">⚡ เสาหม้อแปลงไฟฟ้าแรงสูง</option>
+              <option value="aframe_shrine">🛕 ศาลาหลวงพ่อทรงจั่ว A-Frame</option>
+              <option value="image">🖼️ รูปภาพ 3D (ป้าย/พื้น)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Boundary / Polygon Resizer Controls (shown when roofType === 'polygon') -->
+        <div id="boundary-resizer-box" class="rotation-control-box hidden">
+          <div class="rot-header">
+            <label>📐 ตัวปรับขนาดขอบเขตพื้นที่ (Boundary Resizer)</label>
+          </div>
+          <div class="area-readout">
+            <span>พื้นที่โดยประมาณ:</span>
+            <strong id="boundary-area-text">-</strong>
+          </div>
+          <div class="rot-quick-btns" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="btn-xs" data-bscale="0.9">ย่อ -10%</button>
+            <button type="button" class="btn-xs" data-bscale="0.95">ย่อ -5%</button>
+            <button type="button" class="btn-xs" data-bscale="1.05">ขยาย +5%</button>
+            <button type="button" class="btn-xs" data-bscale="1.1">ขยาย +10%</button>
+          </div>
+          <div class="edge-pad-grid">
+            <div class="edge-row">
+              <span>⬆️ ทิศเหนือ (ถนน/สระ)</span>
+              <div class="edge-btns">
+                <button type="button" class="btn-xs" data-bedge="N" data-bdelta="-5">-5ม.</button>
+                <button type="button" class="btn-xs" data-bedge="N" data-bdelta="5">+5ม.</button>
+              </div>
+            </div>
+            <div class="edge-row">
+              <span>⬇️ ทิศใต้ (ริมลำน้ำ)</span>
+              <div class="edge-btns">
+                <button type="button" class="btn-xs" data-bedge="S" data-bdelta="-5">-5ม.</button>
+                <button type="button" class="btn-xs" data-bedge="S" data-bdelta="5">+5ม.</button>
+              </div>
+            </div>
+            <div class="edge-row">
+              <span>⬅️ ทิศตะวันตก (โดม 70 ปี)</span>
+              <div class="edge-btns">
+                <button type="button" class="btn-xs" data-bedge="W" data-bdelta="-5">-5ม.</button>
+                <button type="button" class="btn-xs" data-bedge="W" data-bdelta="5">+5ม.</button>
+              </div>
+            </div>
+            <div class="edge-row">
+              <span>➡️ ทิศตะวันออก (สนามบอล)</span>
+              <div class="edge-btns">
+                <button type="button" class="btn-xs" data-bedge="E" data-bdelta="-5">-5ม.</button>
+                <button type="button" class="btn-xs" data-bedge="E" data-bdelta="5">+5ม.</button>
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-boundary-add-pt" class="btn-xs">➕ เพิ่มจุดมุม</button>
+            <button type="button" id="btn-boundary-del-pt" class="btn-xs">➖ ลบจุดมุม</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-boundary-autofit" class="btn-secondary">🎯 ครอบคลุมทุกอาคาร</button>
+            <button type="button" id="btn-boundary-reset" class="btn-xs">🔄 ค่าเริ่มต้น</button>
+          </div>
+          <p class="rot-tip">💡 ลากลูกบอลสีฟ้าที่มุมขอบเขตบนฉาก 3D เพื่อดึงปรับรูปทรงขอบเขตได้อิสระ</p>
+        </div>
+
+        <!-- School Sign Text Options (shown when roofType === 'schoolsign') -->
+        <div id="sign-board-options" class="rotation-control-box hidden">
+          <div class="rot-header"><label>🏫 ข้อความบนป้ายโรงเรียน</label></div>
+          <div class="form-group">
+            <label>บรรทัดที่ 1 (ไทย)</label>
+            <input type="text" id="edit-sign-text1" />
+          </div>
+          <div class="form-group">
+            <label>บรรทัดที่ 2 (English)</label>
+            <input type="text" id="edit-sign-text2" />
+          </div>
+          <p class="rot-tip">สีผนัง = "สีตัวอาคาร" • สีตัวอักษร = "สีหลังคา/เส้นขอบ"</p>
+        </div>
+
+        <!-- Image Element Options (shown when roofType === 'image') -->
+        <div id="image-elem-options" class="rotation-control-box hidden">
+          <div class="rot-header">
+            <label>🖼️ ตั้งค่าชิ้นงานรูปภาพ</label>
+          </div>
+          <div class="form-group">
+            <label>รูปแบบการวางรูป</label>
+            <select id="edit-image-mode">
+              <option value="standing">🖼️ ป้ายตั้ง 3D (แนวตั้ง)</option>
+              <option value="flat">🗺️ แปะราบกับพื้น (Decal)</option>
+            </select>
+          </div>
+          <button type="button" id="btn-replace-image" class="btn-secondary">📂 เปลี่ยนรูปภาพใหม่</button>
+        </div>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="edit-open-ground" />
+          <span>🏛️ อาคารใต้ถุนโล่ง (เปิดโล่งชั้นล่าง / ทึบเมื่อไม่ติ๊ก)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="edit-solar" />
+          <span>☀️ ติดตั้งแผงโซลาร์เซลล์บนหลังคา</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="edit-tier-eaves" />
+          <span>🏠 กันสาดยื่นรอบทุกชั้น (ทรงอาคารเรียนไทย)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="edit-striped-awning" />
+          <span>🎪 กันสาดลายแดง-ขาวด้านข้าง</span>
+        </label>
+
+        <!-- Building Architectural Detail Customizer -->
+        <div class="rotation-control-box">
+          <div class="rot-header">
+            <label>🏛️ ปรับแต่งรายละเอียดองค์ประกอบอาคาร</label>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>ความสูง/ชั้น (ม.)</label>
+              <input type="number" id="edit-floor-height" min="2.2" max="6.0" step="0.2" value="3.4" />
+            </div>
+            <div class="form-group">
+              <label>สีกระจกหน้าต่าง</label>
+              <input type="color" id="edit-window-color" value="#7dd3fc" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>สีพื้นป้ายติดผนัง</label>
+              <input type="color" id="edit-sign-bg" value="#7f1d1d" />
+            </div>
+            <div class="form-group">
+              <label>ขนาดป้ายติดผนัง</label>
+              <select id="edit-sign-scale">
+                <option value="0.75">เล็ก</option>
+                <option value="1" selected>ปกติ</option>
+                <option value="1.35">ใหญ่</option>
+              </select>
+            </div>
+          </div>
+          <label class="toggle-row" style="margin-bottom:2px;">
+            <input type="checkbox" id="edit-show-windows" checked />
+            <span>แสดงหน้าต่างบนผนังอาคาร</span>
+          </label>
+          <label class="toggle-row" style="margin-bottom:0;">
+            <input type="checkbox" id="edit-show-canopy" />
+            <span>เพิ่มกันสาดมุขหน้าทางเข้า</span>
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label>กว้าง (ม.)</label>
+            <input type="number" id="edit-width" min="1" max="120" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label>ลึก (ม.)</label>
+            <input type="number" id="edit-depth" min="1" max="120" step="0.5" />
+          </div>
+          <div class="form-group">
+            <label>ความสูง/ชั้น</label>
+            <input type="number" id="edit-floors" min="0.5" max="8" step="0.5" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>ตำแหน่ง X</label>
+            <input type="number" id="edit-x" step="1" />
+          </div>
+          <div class="form-group">
+            <label>ตำแหน่ง Z</label>
+            <input type="number" id="edit-z" step="1" />
+          </div>
+        </div>
+
+        <div class="rotation-control-box">
+          <div class="rot-header">
+            <label>🔄 หมุนอาคารรอบทิศ (0° – 360°)</label>
+            <div class="rot-input-wrap">
+              <input type="number" id="edit-rot" min="0" max="360" step="1" />
+              <span>°</span>
+            </div>
+          </div>
+          <input type="range" id="edit-rot-slider" min="0" max="360" step="1" value="0" />
+          <div class="rot-quick-btns">
+            <button type="button" class="btn-xs" data-rot-delta="-90">↺ -90°</button>
+            <button type="button" class="btn-xs" data-rot-delta="-15">-15°</button>
+            <button type="button" class="btn-xs" data-rot-set="0">0°</button>
+            <button type="button" class="btn-xs" data-rot-delta="15">+15°</button>
+            <button type="button" class="btn-xs" data-rot-delta="90">↻ +90°</button>
+          </div>
+          <p class="rot-tip">💡 ลากลูกบอลสีทองรอบอาคารในฉาก 3D หรือกดปุ่ม Q / E เพื่อหมุนได้ทันที</p>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>สีตัวอาคาร / สีพื้นที่</label>
+            <input type="color" id="edit-color" />
+          </div>
+          <div class="form-group">
+            <label>สีหลังคา / สีเส้นขอบ</label>
+            <input type="color" id="edit-roof-color" />
+          </div>
+        </div>
+
+        <!-- Layer & Overlapping Area Controls -->
+        <div class="rotation-control-box">
+          <div class="rot-header">
+            <label>🗂️ เลเยอร์และการทับซ้อน (Layer &amp; Overlap)</label>
+          </div>
+          <div class="form-group">
+            <label>สังกัดเลเยอร์</label>
+            <select id="edit-layer"></select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>ลำดับทับซ้อน (0–20)</label>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" id="btn-order-down" class="btn-xs" title="เลื่อนลงชั้นล่าง">⬇️</button>
+                <input type="number" id="edit-layer-order" min="0" max="20" step="1" style="width:100%;text-align:center;" />
+                <button type="button" id="btn-order-up" class="btn-xs" title="เลื่อนขึ้นชั้นบน">⬆️</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>ยกพื้นสูง Y (ม.)</label>
+              <input type="number" id="edit-elevation" min="0" max="30" step="0.2" />
+            </div>
+          </div>
+          <label style="font-size:11px;color:var(--text-muted);">
+            ความโปร่งแสงพื้นที่/ชิ้นงาน <strong id="edit-opacity-val">100%</strong>
+            <input type="range" id="edit-opacity" min="15" max="100" step="5" value="100" />
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label>รายละเอียดเพิ่มเติม</label>
+          <textarea id="edit-desc" rows="2"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>รายชื่อห้อง / ส่วนงาน (คั่นด้วยจุลภาค ,)</label>
+          <textarea id="edit-rooms" rows="2" placeholder="เช่น ห้องธุรการ, ห้องประชุม, ห้องพักครู"></textarea>
+        </div>
+
+        <div class="inspector-footer">
+          <button id="btn-duplicate-building" class="btn-secondary">📋 ทำสำเนา</button>
+          <button id="btn-delete-building" class="btn-danger">🗑️ ลบอาคารนี้</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Publish Mode Modal -->
+  <div id="publish-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🚀 โหมดเผยแพร่ผังโรงเรียนพิมายวิทยา 3D</h2>
+        <button id="btn-close-publish" class="close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">เผยแพร่ผัง 3D ให้ครู นักเรียน และผู้ปกครองเข้าชมได้อย่างสวยงาม โดยซ่อนเครื่องมือแก้ไขทั้งหมดเพื่อป้องกันการเปลี่ยนแปลงโดยไม่ตั้งใจ</p>
+
+        <div class="publish-option">
+          <h3>1. ทดลองเปิดโหมดเผยแพร่ทันที (Public / Kiosk View)</h3>
+          <p>ซ่อนแถบผู้ดูแลและเครื่องมือแก้ไข เหมาะสำหรับเปิดแสดงบนจอประชาสัมพันธ์หรือพรีเซนต์งาน</p>
+          <div class="btn-row">
+            <button id="btn-enter-public" class="btn-primary">👁️ เข้าสู่โหมดเผยแพร่ทันที</button>
+            <button id="btn-copy-public-url" class="btn-secondary">🔗 คัดลอกลิงก์เผยแพร่ (?mode=public)</button>
+          </div>
+        </div>
+
+        <div class="publish-option">
+          <h3>2. ส่งออกไฟล์สำหรับอัปโหลดขึ้นเว็บไซต์จริง</h3>
+          <p>บันทึกผังทั้งหมดที่คุณปรับแต่งไว้ล่าสุดลงในไฟล์ <code>data.js</code> พร้อมล็อกเปิดเป็นโหมดเผยแพร่อัตโนมัติ นำไฟล์นี้ไปวางทับในโฟลเดอร์โปรเจกต์แล้วอัปโหลดขึ้นเว็บโรงเรียนได้เลย</p>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-publish-lock" checked />
+            <span>ล็อกเป็นโหมดเผยแพร่สาธารณะอัตโนมัติ (ซ่อนปุ่มแก้ไข)</span>
+          </label>
+          <div class="btn-row">
+            <button id="btn-export-published-js" class="btn-primary">📦 ดาวน์โหลด data.js พร้อมเผยแพร่</button>
+          </div>
+        </div>
+        <div class="publish-option">
+          <h3>3. เชื่อมต่อฐานข้อมูล Google Drive (Google Apps Script)</h3>
+          <p>วางลิงก์ Web App URL ที่ได้จากการ Deploy ไฟล์ <code>Code.gs</code> เพื่อให้ทุกคนเห็นผังล่าสุดจาก Drive และแอดมินเข้าแก้ไขผ่านลิงก์ <code>?admin=1</code> ได้</p>
+          <div class="form-group">
+            <label>Google Apps Script Web App URL</label>
+            <input type="url" id="cloud-api-url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div class="form-group">
+            <label>รหัสผ่านแอดมิน (ตรงกับ ADMIN_PASSWORD ใน Code.gs)</label>
+            <input type="password" id="cloud-admin-pass" placeholder="ค่าเริ่มต้น: phimai2569" />
+          </div>
+          <div class="btn-row">
+            <button id="btn-cloud-save-now" class="btn-primary">☁️ บันทึกขึ้น Google Drive</button>
+            <button id="btn-cloud-load-now" class="btn-secondary">🔄 ดึงข้อมูลจาก Drive</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Login Modal (triggered on published site via ?admin=1) -->
+  <div id="admin-login-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-header">
+        <h2>🔐 เข้าสู่ระบบแอดมินผังโรงเรียน</h2>
+        <button id="btn-close-admin-login" class="close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">กรุณากรอกรหัสผ่านผู้ดูแลเพื่อปลดล็อกโหมดแก้ไขและบันทึกข้อมูลขึ้น Google Drive</p>
+        <div class="form-group">
+          <label>รหัสผ่านแอดมิน</label>
+          <input type="password" id="admin-login-pass" placeholder="กรอกรหัสผ่านแอดมิน..." />
+        </div>
+        <button id="btn-submit-admin-login" class="btn-primary">🔓 เข้าสู่โหมดแก้ไข</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Three.js (UMD r128 - works directly from file:// and http://) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- App Data & Logic -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
